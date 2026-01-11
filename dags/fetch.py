@@ -1,3 +1,4 @@
+from airflow.providers.standard.operators.trigger_dagrun import TriggerDagRunOperator
 import requests
 
 from airflow.sdk import dag, task, Variable, chain
@@ -14,7 +15,6 @@ def kelvin_to_celsius(kelvins):
 
 def get_api_url(city, key):
     return f'{Variable.get(API_URL)}q={city}&appid={key}'
-
 
 def make_api_call(url, timeout=3):
     return requests.get(url, timeout=timeout)
@@ -80,12 +80,19 @@ def openweathermap_fetch_dag(city, save_path):
 
         Path(ctr_path).write_text(str(ctr + 1))
 
+    @task
+    def trigger_inference():
+        TriggerDagRunOperator(
+            task_id='trigger_task',
+            trigger_dag_id="model_inference_dag",
+        ).execute({})
+
 
     data = fetch(city)
 
     df = process(data)  # type: ignore
 
-    chain(branch_duplicate(save_path, df), save(save_path, df))  # type: ignore
+    chain(branch_duplicate(save_path, df), save(save_path, df), trigger_inference())  # type: ignore
 
 
 openweathermap_fetch_dag(
